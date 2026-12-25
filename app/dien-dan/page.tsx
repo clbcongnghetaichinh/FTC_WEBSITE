@@ -1,310 +1,468 @@
-"use client"
+'use client'
 
-import { useEffect, useState } from "react";
-import { ForumApi } from "@/lib/forumApi";
-import type { QuestionItem } from "@/types/forum";
-import QuestionCard from "@/components/forum/QuestionCard";
-import NewQuestionForm from "@/components/forum/NewQuestionForm";
-import LoadingSpinner from "@/components/forum/LoadingSpinner";
-import SearchAndFilter from "@/components/forum/SearchAndFilter";
-import { useAuth } from "@/context/AuthContext";
+import { useEffect, useMemo, useState } from 'react'
+import { Navigation } from '@/components/navigation'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Textarea } from '@/components/ui/Textarea'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { MessageSquare, Search, Plus, HelpCircle, Heart, Reply } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select'
+
+type ReplyItem = {
+  id: string
+  authorId: string
+  authorName: string
+  content: string
+  createdAt: number
+}
+
+type QuestionItem = {
+  id: string
+  title: string
+  content: string
+  authorId: string
+  authorName: string
+  studentId: string
+  category: string
+  createdAt: number
+  likes: string[]
+  replies: ReplyItem[]
+}
+
+const STORAGE_KEYS = {
+  userId: 'forum.currentUserId',
+  userName: 'forum.currentUserName',
+  questions: 'forum.questions',
+}
+
+const CATEGORIES = [
+  'Hỏi đáp về câu lạc bộ',
+  'Hỏi đáp thông tin về ngành học',
+  'Thảo luận',
+]
+
+function uuid() {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+function formatTime(ts: number) {
+  const diff = Math.floor((Date.now() - ts) / 1000)
+  if (diff < 60) return `${diff}s trước`
+  if (diff < 3600) return `${Math.floor(diff / 60)}m trước`
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h trước`
+  return new Date(ts).toLocaleString()
+}
 
 export default function ForumPage() {
-  // --- STATES ---
-  const [items, setItems] = useState<QuestionItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("");
-  const [selectedSort, setSelectedSort] = useState("newest");
-  const [stats, setStats] = useState({
-    totalQuestions: 0,
-    totalResponses: 0,
-    totalLikes: 0,
-    activeUsers: 0
-  });
-  
-  // State dùng để sửa lỗi Hydration (hiệu ứng random)
-  const [isMounted, setIsMounted] = useState(false);
-  
-  // Lấy dữ liệu user từ AuthContext (Lúc này chắc chắn sẽ có user là Khách hoặc Google)
-  const { user, logout } = useAuth();
+  const [currentUserId, setCurrentUserId] = useState<string>('')
+  const [currentUserName, setCurrentUserName] = useState<string>('Nam Tuyen Le')
+  const [questions, setQuestions] = useState<QuestionItem[]>([])
+  const [search, setSearch] = useState('')
 
-  // --- HÀM LOAD DỮ LIỆU ---
-  async function load() {
-    setLoading(true);
-    try {
-      const res = await ForumApi.fetchQuestions({ 
-        take: 50,
-        category: selectedCategory || undefined,
-        search: searchQuery || undefined
-      });
-      
-      let questions = res.data?.items || [];
-      
-      questions = questions.map(q => ({
-        ...q,
-        liked_by: q.liked_by || []
-      }));
-      
-      questions = sortQuestions(questions, selectedSort);
-      setItems(questions);
-      
-      const totalResponses = questions.reduce((sum, q) => sum + (q.responses?.length || 0), 0);
-      const totalLikes = questions.reduce((sum, q) => sum + (q.like_count || 0), 0);
-      const uniqueUsers = new Set(questions.map(q => q.user)).size;
-      
-      setStats({
-        totalQuestions: questions.length,
-        totalResponses,
-        totalLikes,
-        activeUsers: uniqueUsers
-      });
-    } catch (error) {
-      console.error("Error loading questions:", error);
-    }
-    setLoading(false);
-  }
-
-  // --- HÀM SẮP XẾP ---
-  function sortQuestions(questions: QuestionItem[], sortBy: string): QuestionItem[] {
-    const sortedQuestions = [...questions];
-    switch (sortBy) {
-      case 'newest':
-        return sortedQuestions.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-      case 'oldest':
-        return sortedQuestions.sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
-      case 'most_liked':
-        return sortedQuestions.sort((a, b) => {
-          const diff = (b.like_count || 0) - (a.like_count || 0);
-          return diff !== 0 ? diff : new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
-        });
-      case 'most_responses':
-        return sortedQuestions.sort((a, b) => {
-          const diff = (b.responses?.length || 0) - (a.responses?.length || 0);
-          return diff !== 0 ? diff : new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
-        });
-      case 'alphabetical':
-        return sortedQuestions.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'vi'));
-      case 'trending':
-        return sortedQuestions.sort((a, b) => {
-          const now = new Date().getTime();
-          const daysA = Math.max(1, (now - new Date(a.createdAt || 0).getTime()) / 86400000);
-          const daysB = Math.max(1, (now - new Date(b.createdAt || 0).getTime()) / 86400000);
-          const scoreA = ((a.like_count || 0) + (a.responses?.length || 0) * 2) / daysA;
-          const scoreB = ((b.like_count || 0) + (b.responses?.length || 0) * 2) / daysB;
-          return scoreB !== scoreA ? scoreB - scoreA : new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
-        });
-      default:
-        return sortedQuestions;
-    }
-  }
-
-  // --- EFFECTS ---
   useEffect(() => {
-    setIsMounted(true); // Kích hoạt UI sau khi load xong (chống Hydration error)
-  }, []);
+    const id = localStorage.getItem(STORAGE_KEYS.userId) || uuid()
+    const name = localStorage.getItem(STORAGE_KEYS.userName) || 'Nam Tuyen Le'
+    setCurrentUserId(id)
+    setCurrentUserName(name)
+    localStorage.setItem(STORAGE_KEYS.userId, id)
+    localStorage.setItem(STORAGE_KEYS.userName, name)
 
-  useEffect(() => { 
-    load(); 
-  }, [searchQuery, selectedCategory, selectedSort]);
+    const saved = localStorage.getItem(STORAGE_KEYS.questions)
+    if (saved) {
+      try {
+        setQuestions(JSON.parse(saved))
+      } catch {
+        setQuestions([])
+      }
+    }
+  }, [])
 
-  // --- GIAO DIỆN CHÍNH ---
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.questions, JSON.stringify(questions))
+  }, [questions])
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return questions
+    return questions.filter((item) =>
+      [item.title, item.content, item.authorName, item.studentId, item.category].some((f) =>
+        f.toLowerCase().includes(q)
+      )
+    )
+  }, [questions, search])
+
+  async function handleCreateQuestion(data: {
+    title: string
+    content: string
+    studentId: string
+    category: string
+  }) {
+    const newId = uuid()
+    const newQ: QuestionItem = {
+      id: newId,
+      title: data.title,
+      content: data.content,
+      authorId: currentUserId,
+      authorName: currentUserName || 'Ẩn danh',
+      studentId: data.studentId,
+      category: data.category,
+      createdAt: Date.now(),
+      likes: [],
+      replies: [],
+    }
+
+    setQuestions((prev) => [newQ, ...prev])
+
+    try {
+      await Promise.allSettled([
+        fetch('/api/forum/questions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            studentId: data.studentId,
+            name: currentUserName || '',
+            title: data.title,
+            content: data.content,
+            category: data.category,
+            questionId: newId,
+          }),
+        }),
+        fetch('/api/forum/notion/question', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            studentId: data.studentId,
+            name: currentUserName || '',
+            title: data.title,
+            content: data.content,
+            category: data.category,
+            questionId: newId,
+            authorId: currentUserId,
+          }),
+        }),
+      ])
+    } catch (e) {}
+  }
+
+  function handleToggleLike(qid: string) {
+    if (!currentUserId) return
+    setQuestions((prev) =>
+      prev.map((q) => {
+        if (q.id !== qid) return q
+        const has = q.likes.includes(currentUserId)
+        return { ...q, likes: has ? q.likes.filter((x) => x !== currentUserId) : [...q.likes, currentUserId] }
+      })
+    )
+  }
+
+  function handleAddReply(qid: string, content: string) {
+    if (!content.trim()) return
+    const reply: ReplyItem = {
+      id: uuid(),
+      authorId: currentUserId,
+      authorName: currentUserName || 'Ẩn danh',
+      content,
+      createdAt: Date.now(),
+    }
+    setQuestions((prev) => prev.map((q) => (q.id === qid ? { ...q, replies: [...q.replies, reply] } : q)))
+  }
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#003663] via-[#004a7c] to-[#003663] text-white">
-      <style>{`
-        @keyframes blink {
-          0%, 50%, 100% { opacity: 1; }
-          25%, 75% { opacity: 0.8; }
-        }
-        @keyframes gradient-shift {
-          0%, 100% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-        }
-        @keyframes float {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-10px); }
-        }
-        @keyframes float-particle {
-          0%, 100% { transform: translateY(0px) rotate(0deg); }
-          50% { transform: translateY(-20px) rotate(180deg); }
-        }
-        .animate-rain { animation: blink linear infinite; }
-        .animate-float-particle { animation: float-particle 8s ease-in-out infinite; }
-      `}</style>
+    <div className="min-h-screen bg-background">
+      <Navigation />
 
-      <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-6 py-4 sm:py-6 lg:py-8">
-        
-        {/* === HEADER SECTION === */}
-        <section className="relative min-h-[60vh] sm:min-h-[70vh] lg:min-h-[80vh] flex items-center justify-center py-6 sm:py-8 lg:py-12 px-2 sm:px-4 lg:px-6 overflow-hidden">
-          <div className="absolute inset-0 opacity-50 pointer-events-none" style={{ backgroundImage: `radial-gradient(circle at 25% 25%, rgba(0, 174, 239, 0.1) 0%, transparent 50%), radial-gradient(circle at 75% 75%, rgba(0, 174, 239, 0.1) 0%, transparent 50%)` }}></div>
-
-          {/* SỬA LỖI HYDRATION Ở ĐÂY: Chỉ render random effects khi isMounted = true */}
-          {isMounted && (
-            <>
-              <div className="absolute inset-0 pointer-events-none">
-                {[...Array(10)].map((_, i) => (
-                  <div
-                    key={i}
-                    className="absolute w-0.5 h-24 bg-gradient-to-b from-transparent via-cyan-400 to-transparent opacity-30 animate-rain"
-                    style={{
-                      left: `${5 + i * 10}%`,
-                      animationDuration: `${3 + (i % 5) * 0.5}s`,
-                      animationDelay: `${i * 0.2}s`
-                    }}
-                  />
-                ))}
-              </div>
-              <div className="absolute inset-0 pointer-events-none">
-                {[...Array(9)].map((_, i) => (
-                  <div
-                    key={i}
-                    className="absolute w-1 h-1 bg-cyan-400 rounded-full shadow-lg shadow-cyan-400/80 animate-float-particle"
-                    style={{
-                      left: `${10 + i * 10}%`,
-                      animationDelay: `${i * 2}s`
-                    }}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-
-          <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: `linear-gradient(rgba(0, 174, 239, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 174, 239, 0.1) 1px, transparent 1px)`, backgroundSize: '50px 50px' }}></div>
-          <div className="absolute inset-0 pointer-events-none opacity-15">
-            <div className="absolute top-1/5 left-1/10 w-48 h-px bg-cyan-400 shadow-lg shadow-cyan-400/50"></div>
-            <div className="absolute top-1/6 right-1/6 w-px h-36 bg-cyan-400 shadow-lg shadow-cyan-400/50"></div>
-            <div className="absolute bottom-1/4 left-1/5 w-48 h-px bg-cyan-400 shadow-lg shadow-cyan-400/50"></div>
-            <div className="absolute bottom-1/5 right-1/10 w-px h-36 bg-cyan-400 shadow-lg shadow-cyan-400/50"></div>
-          </div>
-        
-          <div className="relative max-w-4xl mx-auto text-center space-y-4 sm:space-y-6 lg:space-y-8 z-10">
-            <div className="space-y-3 sm:space-y-4 lg:space-y-6">
-              <h1 className="relative text-xl sm:text-2xl md:text-3xl lg:text-4xl xl:text-5xl font-black tracking-wider sm:tracking-widest text-white px-2">
-                <span className="absolute inset-0 filter blur-lg sm:blur-xl opacity-50 text-cyan-400">DIỄN ĐÀN FTC</span>
-                <span className="relative" style={{ textShadow: '0 0 20px rgba(0, 174, 239, 0.6), 0 0 40px rgba(0, 174, 239, 0.4), 0 2px 15px rgba(0, 0, 0, 0.6)' }}>DIỄN ĐÀN FTC</span>
-              </h1>
-              <div className="w-24 sm:w-32 lg:w-48 h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent mx-auto"></div>
-            </div>
-            
-            <p className="text-xs sm:text-sm md:text-base lg:text-lg text-white/85 leading-relaxed max-w-2xl mx-auto italic font-light tracking-wide px-2">
-              Nơi cộng đồng fintech chia sẻ kiến thức, thảo luận xu hướng và kết nối
+      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-muted/30">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center mb-8">
+            <h1 className="font-heading font-bold text-4xl sm:text-5xl text-foreground mb-6">
+              Diễn đàn <span className="text-primary">Thảo luận</span>
+            </h1>
+            <p className="text-xl text-muted-foreground max-w-3xl mx-auto text-pretty">
+              Nơi cộng đồng fintech chia sẻ kiến thức, thảo luận xu hướng và kết nối với nhau
             </p>
-            
-            <div className="flex flex-col sm:flex-row justify-center gap-2 sm:gap-3 lg:gap-4 mt-6 sm:mt-8 lg:mt-12 px-2">
-              <button className="group relative overflow-hidden bg-gradient-to-br from-cyan-500/10 to-cyan-500/5 backdrop-blur-xl border border-cyan-400/30 text-white px-3 py-2 sm:px-4 sm:py-3 lg:px-6 lg:py-4 rounded-lg sm:rounded-xl font-semibold text-xs sm:text-sm lg:text-base transition-all duration-400 hover:scale-105 hover:shadow-cyan-500/20">
-                <div className="relative flex items-center justify-center gap-1 sm:gap-2 lg:gap-3">
-                  <span className="text-sm sm:text-base lg:text-lg">💬</span>
-                  <span className="text-xs sm:text-sm lg:text-base">Thảo luận</span>
-                </div>
-              </button>
-              <button className="group relative overflow-hidden bg-gradient-to-br from-cyan-500/10 to-cyan-500/5 backdrop-blur-xl border border-cyan-400/30 text-white px-3 py-2 sm:px-4 sm:py-3 lg:px-6 lg:py-4 rounded-lg sm:rounded-xl font-semibold text-xs sm:text-sm lg:text-base transition-all duration-400 hover:scale-105 hover:shadow-cyan-500/20">
-                <div className="relative flex items-center justify-center gap-1 sm:gap-2 lg:gap-3">
-                  <span className="text-sm sm:text-base lg:text-lg">🤝</span>
-                  <span className="text-xs sm:text-sm lg:text-base">Kết nối</span>
-                </div>
-              </button>
-              <button className="group relative overflow-hidden bg-gradient-to-br from-cyan-500/10 to-cyan-500/5 backdrop-blur-xl border border-cyan-400/30 text-white px-3 py-2 sm:px-4 sm:py-3 lg:px-6 lg:py-4 rounded-lg sm:rounded-xl font-semibold text-xs sm:text-sm lg:text-base transition-all duration-400 hover:scale-105 hover:shadow-cyan-500/20">
-                <div className="relative flex items-center justify-center gap-1 sm:gap-2 lg:gap-3">
-                  <span className="text-sm sm:text-base lg:text-lg">🚀</span>
-                  <span className="text-xs sm:text-sm lg:text-base">Xu hướng</span>
-                </div>
-              </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-4 max-w-3xl mx-auto">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm kiếm câu hỏi, nội dung..."
+                className="pl-10"
+              />
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* === MAIN FORUM CONTENT === */}
-        {user && (
-          <div className="mt-4 sm:mt-6 lg:mt-8">
-            
-            {/* User Info Bar */}
-            <div className="bg-gradient-to-br from-[#003663]/90 to-[#004a7c]/90 backdrop-blur-xl rounded-lg sm:rounded-xl lg:rounded-2xl border border-blue-400/30 p-3 sm:p-4 lg:p-5 shadow-2xl mb-3 sm:mb-4 lg:mb-6">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 lg:gap-4">
-                <div className="flex items-center gap-2 sm:gap-3 lg:gap-4">
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 bg-gradient-to-r from-blue-500 to-cyan-600 rounded-full flex items-center justify-center flex-shrink-0">
-                    <span className="text-sm sm:text-base lg:text-lg">{user.isAnonymous ? '🕵️' : '👋'}</span>
-                  </div>
-                  <div className="text-center sm:text-left min-w-0 flex-1">
-                    <p className="text-xs sm:text-sm lg:text-base text-blue-200">Xin chào,</p>
-                    <p className="text-sm sm:text-base lg:text-lg font-bold text-white truncate">{user.full_name}</p>
-                    <p className="text-xs sm:text-sm lg:text-base text-blue-300 truncate">({user.mssv})</p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  {/* Nút liên kết Google cho Khách (Tùy chọn) */}
-                  {user.isAnonymous && (
-                    <button 
-                      onClick={() => alert("Tính năng liên kết Google đang được cập nhật!")}
-                      className="px-2 py-1.5 sm:px-3 sm:py-2 lg:px-4 lg:py-2.5 bg-white/10 border border-white/20 rounded-lg text-white font-semibold text-xs sm:text-sm lg:text-base hover:bg-white/20 transition-all duration-200"
-                    >
-                      Lưu tài khoản
-                    </button>
-                  )}
-                  <button 
-                    onClick={logout}
-                    className="px-2 py-1.5 sm:px-3 sm:py-2 lg:px-4 lg:py-2.5 bg-gradient-to-r from-red-500 to-pink-600 rounded-lg text-white font-semibold text-xs sm:text-sm lg:text-base hover:shadow-lg transition-all duration-200"
-                  >
-                    Đăng xuất
-                  </button>
-                </div>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+          <div className="lg:col-span-3 space-y-8">
+            <AskQuestionCard
+              currentUserName={currentUserName}
+              onUpdateName={(name) => {
+                setCurrentUserName(name)
+                localStorage.setItem(STORAGE_KEYS.userName, name)
+              }}
+              onSubmit={handleCreateQuestion}
+            />
+
+            <section>
+              <h2 className="font-heading font-bold text-2xl text-foreground mb-6">Câu hỏi gần đây</h2>
+              <div className="space-y-4">
+                {filtered.map((q) => (
+                  <QuestionCard
+                    key={q.id}
+                    q={q}
+                    onLike={() => handleToggleLike(q.id)}
+                    onReply={(content) => handleAddReply(q.id, content)}
+                  />
+                ))}
+                {filtered.length === 0 && (
+                  <Card>
+                    <CardContent className="p-6 text-sm text-muted-foreground">Không có kết quả phù hợp.</CardContent>
+                  </Card>
+                )}
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
-              
-              {/* Cột trái: Đăng câu hỏi */}
-              <div className="lg:col-span-1 order-2 lg:order-1">
-                <div className="bg-gradient-to-br from-[#003663]/90 to-[#004a7c]/90 backdrop-blur-xl rounded-xl sm:rounded-2xl border border-blue-400/30 p-3 sm:p-4 lg:p-6 shadow-2xl sticky top-2 sm:top-4">
-                  <h3 className="text-base sm:text-lg lg:text-xl font-bold text-white mb-3 sm:mb-4 lg:mb-6 flex items-center gap-2 sm:gap-3">
-                    <span className="text-base sm:text-lg lg:text-xl">💬</span>
-                    <span className="text-sm sm:text-base lg:text-lg">Tạo câu hỏi mới</span>
-                  </h3>
-                  <NewQuestionForm onCreated={load} />
-                </div>
-              </div>
-
-              {/* Cột phải: Danh sách câu hỏi */}
-              <div className="lg:col-span-2 order-1 lg:order-2">
-                <div className="space-y-3 sm:space-y-4 lg:space-y-6">
-                  
-                  {/* Thanh tìm kiếm & Lọc */}
-                  <div className="bg-gradient-to-br from-[#003663]/90 to-[#004a7c]/90 backdrop-blur-xl rounded-xl sm:rounded-2xl border border-blue-400/30 p-3 sm:p-4 lg:p-6 shadow-2xl">
-                    <SearchAndFilter
-                      onSearch={setSearchQuery}
-                      onCategoryFilter={setSelectedCategory}
-                      onSortChange={setSelectedSort}
-                      searchQuery={searchQuery}
-                      selectedCategory={selectedCategory}
-                      selectedSort={selectedSort}
-                      stats={stats}
-                    />
-                  </div>
-
-                  {/* Danh sách */}
-                  {loading ? (
-                    <LoadingSpinner message="Đang tải câu hỏi..." showEncouragement={true} size="md" />
-                  ) : (
-                    <>
-                      {items.length === 0 ? (
-                        <div className="text-center py-6 sm:py-8 lg:py-12 bg-white/5 rounded-2xl border border-white/10">
-                          <div className="text-3xl sm:text-4xl lg:text-6xl mb-3 sm:mb-4 opacity-50">💬</div>
-                          <p className="text-blue-200 text-base sm:text-lg lg:text-xl mb-2">Chưa có bài viết nào</p>
-                          <p className="text-blue-300 text-sm sm:text-base lg:text-lg">Hãy là người đầu tiên khơi mào thảo luận!</p>
-                        </div>
-                      ) : (
-                        <div className="space-y-3 sm:space-y-4 lg:space-y-6">
-                          {items.map(q => <QuestionCard key={q.id} q={q} />)}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-
-            </div>
+            </section>
           </div>
-        )}
+
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg font-heading">Hồ sơ của bạn</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="text-sm text-muted-foreground">Tên hiển thị</div>
+                <Input
+                  value={currentUserName}
+                  onChange={(e) => {
+                    setCurrentUserName(e.target.value)
+                    localStorage.setItem(STORAGE_KEYS.userName, e.target.value)
+                  }}
+                  placeholder="Nhập tên của bạn"
+                />
+                <div className="text-xs text-muted-foreground">Tên này sẽ dùng để đăng câu hỏi và phản hồi.</div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg font-heading">Hành động nhanh</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button
+                  variant="outline"
+                  className="w-full justify-start bg-transparent"
+                  onClick={() => {
+                    const el = document.getElementById('ask-question-form')
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  }}
+                >
+                  <MessageSquare className="h-4 w-4 mr-2" />
+                  Đặt câu hỏi
+                </Button>
+                <Button
+                  variant="outline"
+                  className="w-full justify-start bg-transparent"
+                  onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                >
+                  <HelpCircle className="h-4 w-4 mr-2" />
+                  Lên đầu trang
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
       </div>
     </div>
-  );
+  )
+}
+
+function AskQuestionCard({
+  currentUserName,
+  onUpdateName,
+  onSubmit,
+}: {
+  currentUserName: string
+  onUpdateName: (name: string) => void
+  onSubmit: (data: { title: string; content: string; studentId: string; category: string }) => void
+}) {
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState('')
+  const [studentId, setStudentId] = useState('')
+  const [category, setCategory] = useState<string>(CATEGORIES[0])
+  const [error, setError] = useState('')
+
+  function validate() {
+    if (!/^K\d{9}$/.test(studentId.trim())) {
+      setError('MSSV phải có dạng K#########')
+      return false
+    }
+    if (!title.trim() || !content.trim()) {
+      setError('Vui lòng nhập đầy đủ tiêu đề và nội dung')
+      return false
+    }
+    setError('')
+    return true
+  }
+
+  return (
+    <Card id="ask-question-form">
+      <CardHeader>
+        <CardTitle className="text-lg font-heading">Đặt câu hỏi</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="md:col-span-1">
+            <label className="text-sm text-muted-foreground">Tên của bạn</label>
+            <Input value={currentUserName} onChange={(e) => onUpdateName(e.target.value)} placeholder="Tên hiển thị" />
+          </div>
+          <div className="md:col-span-1">
+            <label className="text-sm text-muted-foreground">Mã số sinh viên</label>
+            <Input value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="K224141650" />
+          </div>
+          <div className="md:col-span-2">
+            <label className="text-sm text-muted-foreground">Tiêu đề</label>
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nhập tiêu đề câu hỏi" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="md:col-span-3">
+            <label className="text-sm text-muted-foreground">Nội dung</label>
+            <Textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Mô tả chi tiết vấn đề, bối cảnh, bạn đã thử gì..."
+            />
+          </div>
+          <div className="md:col-span-1">
+            <label className="text-sm text-muted-foreground">Chủ đề</label>
+            <div>
+              <Select value={category} onValueChange={setCategory}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Chọn chủ đề" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CATEGORIES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+
+        {error && <div className="text-sm text-destructive">{error}</div>}
+
+        <div className="flex justify-end">
+          <Button
+            onClick={() => {
+              if (!validate()) return
+              onSubmit({ title: title.trim(), content: content.trim(), studentId: studentId.trim(), category })
+              setTitle('')
+              setContent('')
+              setStudentId('')
+              setCategory(CATEGORIES[0])
+            }}
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Đăng câu hỏi
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function QuestionCard({
+  q,
+  onLike,
+  onReply,
+}: {
+  q: QuestionItem
+  onLike: () => void
+  onReply: (content: string) => void
+}) {
+  const [reply, setReply] = useState('')
+
+  return (
+    <Card>
+      <CardContent className="p-6">
+        <div className="flex items-start gap-4">
+          <Avatar className="w-12 h-12">
+            <AvatarImage src={'/placeholder.svg'} alt={q.authorName} />
+            <AvatarFallback>{q.authorName.charAt(0)}</AvatarFallback>
+          </Avatar>
+          <div className="flex-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <h3 className="font-heading font-semibold text-lg">{q.title}</h3>
+              <Badge variant="outline" className="text-xs">{q.category}</Badge>
+              <span className="text-xs text-muted-foreground">{formatTime(q.createdAt)}</span>
+            </div>
+            <p className="text-sm text-muted-foreground mb-2 whitespace-pre-wrap">{q.content}</p>
+            <div className="text-xs text-muted-foreground mb-3">MSSV: {q.studentId}</div>
+
+            <div className="flex items-center gap-3 text-sm">
+              <button
+                className="inline-flex items-center gap-1 text-muted-foreground hover:text-primary transition-colors"
+                onClick={onLike}
+                aria-label="Thích câu hỏi"
+              >
+                <Heart className={`h-4 w-4 ${q.likes.length ? 'fill-primary text-primary' : ''}`} /> {q.likes.length}
+              </button>
+              <div className="inline-flex items-center gap-1 text-muted-foreground">
+                <Reply className="h-4 w-4" /> {q.replies.length}
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {q.replies.map((r) => (
+                <div key={r.id} className="rounded-lg border p-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="text-sm font-medium">{r.authorName}</div>
+                    <div className="text-xs text-muted-foreground">{formatTime(r.createdAt)}</div>
+                  </div>
+                  <div className="text-sm text-muted-foreground whitespace-pre-wrap">{r.content}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div className="md:col-span-3">
+                  <Textarea
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                    placeholder="Viết phản hồi của bạn"
+                  />
+                </div>
+                <div className="md:col-span-1 flex md:block">
+                  <Button
+                    className="md:w-full ml-auto"
+                    onClick={() => {
+                      const c = reply.trim()
+                      if (!c) return
+                      onReply(c)
+                      setReply('')
+                    }}
+                  >
+                    Gửi phản hồi
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  )
 }

@@ -1,45 +1,18 @@
-import { NextResponse } from 'next/server'
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { NextResponse, type NextRequest } from "next/server"
+import { createClient } from "@/lib/supabase/server"
+import { isSupabaseConfigured } from "@/lib/supabase/config"
+import { safeNextPath } from "@/lib/safe-redirect"
 
-export async function GET(request: Request) {
-  const requestUrl = new URL(request.url)
-  const code = requestUrl.searchParams.get('code')
+// Supabase sends people here from the confirmation email.
+export async function GET(request: NextRequest) {
+  const { searchParams, origin } = request.nextUrl
+  const code = searchParams.get("code")
+  const next = safeNextPath(searchParams.get("next"))
 
-  if (code) {
-    const cookieStore = await cookies()
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() { return cookieStore.getAll() },
-          setAll(cookiesToSet) {
-            try {
-              cookiesToSet.forEach(({ name, value, options }) =>
-                cookieStore.set(name, value, options)
-              )
-            } catch { }
-          },
-        },
-      }
-    )
-
-    await supabase.auth.exchangeCodeForSession(code)
-
-    // Tạo Profile cho người dùng mới
-    const { data: { user } } = await supabase.auth.getUser()
-    if (user) {
-      const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
-      if (!profile) {
-        await supabase.from('profiles').insert({
-          id: user.id,
-          display_name: user.user_metadata.full_name || 'Thành viên FTC',
-          avatar_url: user.user_metadata.avatar_url || ''
-        })
-      }
-    }
+  if (code && isSupabaseConfigured) {
+    const supabase = await createClient()
+    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    if (!error) return NextResponse.redirect(`${origin}${next}`)
   }
-
-  return NextResponse.redirect(`${requestUrl.origin}/dien-dan`)
+  return NextResponse.redirect(`${origin}/dang-nhap?error=callback`)
 }
