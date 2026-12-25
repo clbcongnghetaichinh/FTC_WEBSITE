@@ -1,138 +1,103 @@
 # FTC Website - Câu lạc bộ Công nghệ Tài chính
 
-Website chính thức của Câu lạc bộ Công nghệ Tài chính (FTC) — nơi kết nối những người đam mê FinTech tại Trường Đại học Kinh tế và Luật, ĐHQG-HCM.
+Website chính thức của Câu lạc bộ Công nghệ Tài chính (FTC), Trường Đại học Kinh tế – Luật, ĐHQG-HCM.
 
 ## 🚀 Tính năng chính
 
-- **Trang chủ**: Giới thiệu về câu lạc bộ với thiết kế hiện đại, responsive
-- **Thông tin**: Thông tin chi tiết về câu lạc bộ, cơ cấu tổ chức
-- **Thành tích**: Những thành tựu nổi bật của câu lạc bộ
-- **Hoạt động**: Các sự kiện và hoạt động thú vị
-- **Ứng tuyển**: Form đăng ký tham gia câu lạc bộ
-- **Diễn đàn**: Nơi thảo luận và chia sẻ kiến thức, có hệ thống đăng nhập/đăng ký
-- **Chatbot AI**: Trợ lý thông minh hỗ trợ tư vấn về FTC và FinTech
+- **Trang chủ**: giới thiệu câu lạc bộ cùng linh vật 3D Dung
+- **Product Lab**: sản phẩm do thành viên xây dựng, form gửi ý tưởng
+- **Doanh nghiệp**: vị trí thực tập và việc làm, đối tác, form đề xuất hợp tác
+- **Hoạt động**, **Thành tích**, **Về FTC**, **Ứng tuyển**
+- **Thành viên** (`/thanh-vien`): đăng nhập, thông báo nội bộ, tiến độ của nhóm sản phẩm
+- **Quản trị** (`/quan-tri`): cập nhật nội dung, duyệt ý tưởng, duyệt tài khoản mà không cần sửa code
 
 ## 🛠️ Công nghệ sử dụng
 
-### Frontend
 | Công nghệ | Vai trò |
-|-----------|----------|
-| **Next.js 15** (App Router) | Framework chính |
-| **React 18** + **TypeScript** | UI & type safety |
+|-----------|---------|
+| **Next.js 15** (App Router), **React 19**, **TypeScript** | Framework và giao diện |
 | **Tailwind CSS 4** | Styling, responsive |
-| **shadcn/ui** + Radix UI | UI components |
-| **Zustand** | State management (auth) |
-| **React Hook Form** + Zod | Form validation |
-
-### AI & Chatbot
-| Công nghệ | Vai trò |
-|-----------|----------|
-| **Google Gemini API** (`gemini-2.0-flash`) | Sinh câu trả lời AI |
-| **Genkit** (`@genkit-ai/core`, `@genkit-ai/googleai`) | AI pipeline/orchestration |
-| **Notion API** | Knowledge base bổ trợ |
-
-### Backend & Database
-| Công nghệ | Vai trò |
-|-----------|----------|
-| **Next.js API Routes** | `/api/chat`, `/api/forum`, `/api/knowledge` |
-| **Supabase** | Database chính (PostgreSQL) |
-| **Python** (FastAPI/Flask) | Backend phụ trợ — port 5000, JWT auth |
-
-### Dev & Deploy
-| Công nghệ | Vai trò |
-|-----------|----------|
-| **pnpm 10** | Package manager |
-| **Vercel** | Deployment (recommended) |
-| **Docker** | Containerization |
-| **Node.js 18–22** | Runtime |
+| **three.js**, **React Three Fiber** | Linh vật 3D |
+| **Supabase** (PostgreSQL) | Tài khoản, phân quyền, nội dung |
+| **pnpm 10** | Quản lý package |
+| **Vercel** | Deploy |
 
 ## 📁 Cấu trúc dự án
 
 ```
-├── app/                        # Next.js App Router
-│   ├── api/
-│   │   ├── chat/               # Chatbot AI endpoint (Gemini + FAQ)
-│   │   ├── forum/              # Forum API proxy
-│   │   └── knowledge/          # Knowledge base API
-│   ├── chatbot/                # Trang chatbot
-│   ├── co-cau/                 # Cơ cấu tổ chức
-│   ├── dien-dan/               # Diễn đàn thảo luận
-│   ├── forum/[id]/             # Chi tiết bài đăng
-│   ├── hoat-dong/              # Hoạt động
-│   ├── thanh-tich/             # Thành tích
-│   ├── thong-tin/              # Thông tin CLB
-│   └── ung-tuyen/              # Ứng tuyển
-├── backend/                    # Python backend phụ trợ
-│   └── config/supabase/        # Supabase config
-├── chatbot/                    # Chatbot logic riêng
+├── app/                    # Các trang (Next.js App Router)
+│   ├── product-lab/        # Product Lab và form gửi ý tưởng
+│   ├── doanh-nghiep/       # Việc làm, đối tác, đề xuất hợp tác
+│   ├── thanh-vien/         # Khu vực thành viên
+│   └── quan-tri/           # Khu vực quản trị
 ├── components/
-│   ├── auth/                   # Authentication forms
-│   ├── forum/                  # Forum components
-│   └── ui/                     # shadcn/ui components
-├── context/                    # React Context (AuthContext)
-├── knowledge_base/             # Dữ liệu tri thức cho chatbot
-│   ├── faq/                    # Câu hỏi thường gặp
-│   ├── ftc/                    # Thông tin về FTC
-│   └── fintech/                # Kiến thức FinTech
-├── lib/                        # Utilities & API clients
-│   ├── forumApi.ts             # Forum API client
-│   ├── forumClient.ts          # HTTP client cho forum
-│   └── ...
-├── types/                      # TypeScript type definitions
-└── public/                     # Static assets
+│   ├── site/               # Header, footer, card, form dùng chung
+│   ├── mascot/             # Linh vật Dung
+│   └── admin/              # Giao diện quản trị
+├── lib/                    # Nội dung mặc định và phần đọc dữ liệu
+├── supabase/migrations/    # Script tạo cơ sở dữ liệu
+├── scripts/mascot/         # Script Blender dựng mô hình Dung
+└── public/                 # Ảnh và file tĩnh
 ```
 
 ## 🚀 Cài đặt và chạy
 
-### 1. Clone repository
-```bash
-git clone https://github.com/TranThanhPhu39/FTC_WEBSITE_V2.git
-cd FTC_WEBSITE_V2
-```
+Cần Node.js 22 hoặc 24 và pnpm 10.
 
-### 2. Cài đặt dependencies
 ```bash
+git clone https://github.com/clbcongnghetaichinh/FTC_WEBSITE.git
+cd FTC_WEBSITE
 pnpm install
-```
-
-### 3. Cấu hình environment variables
-```bash
 cp .env.example .env.local
-```
-
-Cập nhật các biến môi trường:
-
-| Biến | Mô tả |
-|------|-------|
-| `GEMINI_API_KEY` | API key cho Google Gemini AI |
-| `GEMINI_MODEL` | Model Gemini (mặc định: `gemini-2.0-flash`) |
-| `NEXT_PUBLIC_SUPABASE_URL` | URL Supabase project |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Anon key Supabase |
-| `NEXT_PUBLIC_FORUM_API_URL` | URL API cho forum |
-| `NEXT_PUBLIC_FORUM_API_TOKEN` | Token xác thực forum API |
-| `NOTION_API_KEY` | API key Notion (tùy chọn) |
-| `GOOGLE_API_KEY` | Google API key (tùy chọn) |
-
-### 4. Chạy development server
-```bash
 pnpm dev
 ```
 
-### 5. Mở trình duyệt
-Truy cập [http://localhost:3000](http://localhost:3000)
+Mở [http://localhost:3000](http://localhost:3000). Khi chưa có Supabase, các trang công khai vẫn chạy với nội dung mặc định trong `lib/`. Chỉ đăng nhập, form và khu vực quản trị cần Supabase.
+
+| Biến môi trường | Mô tả |
+|-----------------|-------|
+| `NEXT_PUBLIC_SUPABASE_URL` | URL của Supabase project |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Anon key của Supabase project |
+
+## 🗄️ Cơ sở dữ liệu và khu vực quản trị
+
+Các script dưới đây chạy được trên Supabase project mới, và cả trên project của website cũ. Dữ liệu trong các bảng cũ được giữ nguyên.
+
+1. Trong Supabase, mở SQL Editor. Chạy `supabase/migrations/0001_member_accounts.sql`, sau đó chạy `supabase/migrations/0002_programs_and_admin.sql`.
+2. Đặt hai biến môi trường ở trên trong `.env.local` và trên Vercel (Settings → Environment Variables), rồi deploy lại.
+3. Trong Supabase → Authentication → URL Configuration, đặt địa chỉ website và cho phép `https://<dia-chi-website>/auth/callback`.
+4. Đăng ký một tài khoản trên website, xác nhận email, rồi cấp quyền quản trị viên đầu tiên trong SQL Editor:
+
+   ```sql
+   update public.profiles set role = 'admin'
+   where id = (select id from auth.users where email = 'ban@example.com');
+   ```
+
+5. Mở `/quan-tri`. Form gửi ý tưởng và form đề xuất hợp tác đang đóng cho đến khi quản trị viên mở trong mục **Cài đặt**.
+
+Sau khi kết nối Supabase, hãy sửa hoạt động và thành tích trong `/quan-tri` thay vì trong `lib/activities.ts` và `lib/achievements.ts`.
+
+| Vai trò | Quyền |
+|---------|-------|
+| `guest` | Vừa đăng ký, chờ duyệt |
+| `member` | Xem nội dung nội bộ, gửi ý tưởng, cập nhật tiến độ nhóm mình |
+| `lab_lead` | Thêm quyền quản lý ý tưởng và sản phẩm |
+| `partner_lead` | Thêm quyền quản lý đối tác, việc làm và đề xuất hợp tác |
+| `admin` | Toàn quyền, gồm cả phân quyền tài khoản |
+
+## ✏️ Nội dung vẫn sửa trong code
+
+| File | Nội dung |
+|------|----------|
+| `lib/club.ts` | Giới thiệu, các ban, tên thành viên theo nhiệm kỳ |
+| `lib/recruitment.ts` | Mở hoặc đóng đợt tuyển, link form |
+| `lib/product-lab.ts`, `lib/partnership.ts` | Quy trình Product Lab, nguyên tắc hợp tác |
+| `lib/mascot.ts` | Lời thoại của Dung |
+| `components/site/site-footer.tsx` | Email và mạng xã hội của câu lạc bộ |
 
 ## 🌐 Deployment
 
-### Vercel (Khuyến nghị)
-1. Fork repository này
-2. Kết nối với Vercel
-3. Cấu hình environment variables trong Vercel Dashboard
-4. Deploy tự động khi push lên `main`
-
-### Docker
-```bash
-docker compose -f docker/docker-compose.yml up
-```
+Vercel tự động deploy khi có commit mới trên `main`. Push lên một branch khác để có bản xem trước trước khi merge.
 
 ## 🤝 Đóng góp
 

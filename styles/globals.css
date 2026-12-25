@@ -4,7 +4,6 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* ── Light mode (fallback) ── */
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -41,61 +40,38 @@
 }
 
 .dark {
-  /* ════════════════════════════════════════
-     Dark crypto theme — deep black-navy
-     with electric cyan / blue neon accents
-     (inspired by Dipoleswap UI)
-     ════════════════════════════════════════ */
-
-  /* Backgrounds */
-  --background:         #03060f;   /* near-black with blue tint */
-  --card:               #060d1e;   /* dark navy card */
-  --popover:            #060d1e;
-  --muted:              #0a1428;
-  --sidebar:            #040b18;
-
-  /* Text */
-  --foreground:         #d4eeff;   /* soft cyan-white */
-  --card-foreground:    #e0f2ff;
-  --popover-foreground: #e0f2ff;
-  --muted-foreground:   #5da8d4;   /* muted cyan */
-  --sidebar-foreground: #b8dff5;
-
-  /* Primary — electric cyan (button, link, highlight) */
-  --primary:            #00c8ff;   /* bright cyan like the glow in image */
-  --primary-foreground: #03060f;
-
-  /* Secondary — deeper blue */
-  --secondary:          #0a3a6e;
-  --secondary-foreground: #d4eeff;
-
-  /* Accent — neon teal/cyan glow */
-  --accent:             #00e5ff;
-  --accent-foreground:  #03060f;
-
-  /* Borders & inputs */
-  --border:             #0d2a4a;
-  --input:              #0a1e38;
-  --ring:               #00c8ff66;  /* cyan glow ring */
-
-  /* Destructive */
-  --destructive:        #7c1d1d;
-  --destructive-foreground: #ffd4d4;
-
-  /* Charts — blue/cyan family */
-  --chart-1:            #00c8ff;
-  --chart-2:            #0ea5e9;
-  --chart-3:            #38bdf8;
-  --chart-4:            #0369a1;
-  --chart-5:            #00e5c3;
-
-  /* Sidebar */
-  --sidebar-primary:          #00c8ff;
-  --sidebar-primary-foreground: #03060f;
-  --sidebar-accent:            #0a2040;
-  --sidebar-accent-foreground: #b8dff5;
-  --sidebar-border:            #0d2a4a;
-  --sidebar-ring:              #00c8ff66;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.145 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.145 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.396 0.141 25.723);
+  --destructive-foreground: oklch(0.637 0.237 25.331);
+  --border: oklch(0.269 0 0);
+  --input: oklch(0.269 0 0);
+  --ring: oklch(0.439 0 0);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(0.269 0 0);
+  --sidebar-ring: oklch(0.439 0 0);
 }
 
 @theme inline {
@@ -141,48 +117,7 @@
   * {
     @apply border-border outline-ring/50;
   }
-  html {
-    -webkit-text-size-adjust: 100%;
-  }
   body {
     @apply bg-background text-foreground;
-  }
-
-  /* ── Neon glow helpers ── */
-  .glow-cyan {
-    box-shadow: 0 0 12px 2px #00c8ff55, 0 0 32px 4px #00c8ff22;
-  }
-  .glow-blue {
-    box-shadow: 0 0 12px 2px #0ea5e955, 0 0 32px 4px #0ea5e922;
-  }
-  .text-glow-cyan {
-    text-shadow: 0 0 10px #00c8ffaa, 0 0 24px #00c8ff55;
-  }
-
-  /* ── Subtle radial background gradient ── */
-  body.dark,
-  .dark body {
-    background-image:
-      radial-gradient(ellipse 80% 40% at 60% 0%, #001a3a55 0%, transparent 70%),
-      radial-gradient(ellipse 60% 30% at 10% 80%, #00102a33 0%, transparent 60%);
-  }
-
-  /* Media responsive */
-  img, video, svg {
-    max-width: 100%;
-    height: auto;
-    display: block;
-  }
-
-  .responsive-container {
-    max-width: 1200px;
-    margin-left: auto;
-    margin-right: auto;
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
-
-  button, input, textarea, select {
-    max-width: 100%;
   }
 }

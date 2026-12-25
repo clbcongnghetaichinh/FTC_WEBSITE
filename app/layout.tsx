@@ -1,28 +1,28 @@
-import * as React from "react"
+import type React from "react"
 import type { Metadata } from "next"
-import { Montserrat } from "next/font/google"
-import { Suspense } from "react"
-import Script from "next/script"
-import { ClientWrapper } from "@/app/providers/client-wrapper"
-import { AuthProvider } from "@/context/AuthContext"
+import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google"
+import { Analytics } from "@vercel/analytics/next"
+import { WelcomeBootScript, WelcomeScreen } from "@/components/site/welcome-screen"
 import "./globals.css"
-const montserrat = Montserrat({
+
+// Two families: Be Vietnam Pro (made for Vietnamese diacritics) for text, JetBrains Mono for
+// numbers, labels and "code" lines. Two weights each: regular and bold.
+const body = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
   display: "swap",
-  variable: "--font-montserrat",
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  variable: "--font-body",
+  weight: ["400", "700"],
+})
+const code = JetBrains_Mono({
+  subsets: ["latin", "vietnamese"],
+  display: "swap",
+  variable: "--font-code",
+  weight: ["400", "700"],
 })
 
-export const viewport = {
-  width: "device-width",
-  initialScale: 1,
-}
-
 export const metadata: Metadata = {
-  title: "Câu lạc bộ Công nghệ Tài chính",
-  description: "Website chính thức của Câu lạc bộ Công nghệ Tài chính - Nơi kết nối những người đam mê fintech",
-  generator: "v0.app",
-  keywords: ["fintech", "công nghệ tài chính", "FTC", "câu lạc bộ", "finance", "technology"],
+  title: "FTC – Câu lạc bộ Công nghệ Tài chính UEL",
+  description: "Câu lạc bộ Công nghệ Tài chính (FTC), Trường Đại học Kinh tế – Luật: workshop, cuộc thi giao dịch thuật toán và nghiên cứu FinTech cho sinh viên.",
 }
 
 export default function RootLayout({
@@ -31,64 +31,14 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="vi" className="dark" suppressHydrationWarning>
+    <html lang="vi" suppressHydrationWarning style={{ backgroundColor: "#0b1220" }}>
       <head>
-        <link rel="icon" href="https://cdn.builder.io/api/v1/image/assets%2F28c01978106541d5baa7b8a043c11d9b%2Fa73c2f3c74b94de7814f011b7387bea0?format=webp&width=800" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                // Optimize CSS loading and prevent preload warnings
-                const optimizeCSS = () => {
-                  const links = document.querySelectorAll('link[rel="preload"][as="style"]');
-                  links.forEach(link => {
-                    if (link.href && link.href.includes('css')) {
-                      // Convert preload to stylesheet immediately
-                      link.rel = 'stylesheet';
-                      link.removeAttribute('as');
-                    }
-                  });
-                };
-                
-                if (document.readyState === 'loading') {
-                  document.addEventListener('DOMContentLoaded', optimizeCSS);
-                } else {
-                  optimizeCSS();
-                }
-              })();
-            `,
-          }}
-        />
+        <WelcomeBootScript />
       </head>
-      <body className={`${montserrat.className} ${montserrat.variable}`} suppressHydrationWarning>
-        {/* Bọc toàn bộ giao diện bằng AuthProvider để cấp tài khoản khách */}
-        <AuthProvider>
-          <ClientWrapper>
-            <Suspense fallback={null}>{children}</Suspense>
-            {process.env.NODE_ENV === "development" && (
-              <Script id="suppress-clipboard-policy-error" strategy="afterInteractive">
-                {`
-                  (function(){
-                    try {
-                      window.addEventListener('unhandledrejection', function(e){
-                        var msg = String((e && e.reason && (e.reason.message || e.reason)) || '');
-                        if (msg.includes('Clipboard API has been blocked') || msg.includes('permissions policy') || msg.includes('NotAllowedError')) {
-                          e.preventDefault();
-                        }
-                        if (msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('ECONNREFUSED')) {
-                          if (location && location.hostname && (location.hostname.endsWith('.fly.dev') || location.hostname === 'localhost' || location.hostname.includes('vercel'))) {
-                            console.warn('Suppressed dev network error:', msg);
-                            e.preventDefault();
-                          }
-                        }
-                      });
-                    } catch(_) {}
-                  })();
-                `}
-              </Script>
-            )}
-          </ClientWrapper>
-        </AuthProvider>
+      <body className={`${body.className} ${body.variable} ${code.variable}`}>
+        <WelcomeScreen />
+        {children}
+        <Analytics />
       </body>
     </html>
   )
