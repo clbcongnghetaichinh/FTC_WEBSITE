@@ -1,99 +1,238 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import Image from "next/image"
 import { usePathname } from "next/navigation"
-import { useCallback, useEffect, useState } from "react"
-import { WELCOME_STORAGE_KEY, welcome } from "@/lib/welcome"
+import { Component, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { WELCOME_STORAGE_KEY, advanceMotion, type OrbitMotion, welcomeControl, welcome, photoIndex, arcLayout, arcAngle, type ArcLayout, welcomeBands, welcomePhotos } from "@/lib/welcome"
 
-/**
- * Runs before the page paints: marks <html> when the intro was already seen this session,
- * so CSS hides the overlay right away instead of flashing it.
- */
+const WelcomeOrbitScene = dynamic(() => import("./welcome-orbit-scene"), { ssr: false, loading: () => null })
+
+/** Hide a previously seen intro before first paint, including when JS hydrates slowly. */
 export function WelcomeBootScript() {
   if (!welcome.enabled || welcome.showOnce === "always") return null
   const code = `try{if(sessionStorage.getItem(${JSON.stringify(WELCOME_STORAGE_KEY)}))document.documentElement.dataset.welcomeSeen="1"}catch(e){}`
   return <script dangerouslySetInnerHTML={{ __html: code }} />
 }
 
-// Pages that skip the intro: the blank design page should open straight onto blank paper.
 const NO_WELCOME = ["/thiet-ke"]
+
+// Also catches a failed dynamic chunk; the static intro and skip control remain usable.
+class SceneLoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() { return this.state.failed ? null : this.props.children }
+}
+
+// CSS perspective is measured from the cylinder axis, not from the back wall.
+// Both renderers use the same angles, offsets and world-space card dimensions.
+function previewStyle(layout: ArcLayout, prefix: string) {
+  return {
+    [prefix + "eye"]: layout.distance * 50 + "vw",
+    [prefix + "width"]: layout.radius * layout.span * 50 + "vw",
+    [prefix + "height"]: layout.cardHeight * layout.farScale * 100 + "vh",
+  }
+}
+
+const desktopArc = arcLayout(false)
+const mobileArc = arcLayout(true)
+const previewSize = {
+  ...previewStyle(desktopArc, "--desktop-"),
+  ...previewStyle(mobileArc, "--mobile-"),
+} as CSSProperties
+
+function StaticPhotos({ moving, motion }: { moving: boolean; motion: OrbitMotion }) {
+  const preview = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!moving || !preview.current) return
+    const cards = Array.from(preview.current.querySelectorAll<HTMLElement>(".ftc-welcome-photo"), (card) => ({
+      card,
+      index: Number(card.dataset.index),
+      band: welcomeBands[Number(card.dataset.layer)],
+    }))
+    const portrait = matchMedia("(max-width: 639px), (orientation: portrait)")
+    let frame: number
+    let previous = performance.now()
+    function advance(now: number) {
+      const mobile = portrait.matches
+      const layout = mobile ? mobileArc : desktopArc
+      advanceMotion(motion, Math.max(0, now - previous) / 1000)
+      previous = now
+      for (const { card, index, band } of cards) {
+        if (index >= layout.count) continue
+        const angle = arcAngle((index + band.phase) * layout.step + motion.turn, layout)
+        card.style.setProperty("--angle", -angle + "rad")
+      }
+      frame = requestAnimationFrame(advance)
+    }
+    frame = requestAnimationFrame(advance)
+    return () => cancelAnimationFrame(frame)
+  }, [moving, motion])
+
+  return (
+    <div ref={preview} className="ftc-welcome-still" style={previewSize}>
+      {welcomeBands.map((band, layer) =>
+        Array.from({ length: desktopArc.count }, (_, index) => {
+          const slot = index + band.phase
+          const photo = welcomePhotos[photoIndex(index, layer)]
+          return (
+            <div
+              key={layer + "-" + index}
+              className="ftc-welcome-photo"
+              data-layer={layer}
+              data-index={index}
+              data-desktop-only={index >= mobileArc.count}
+              style={{
+                "--desktop-angle": -arcAngle(slot * desktopArc.step, desktopArc) + "rad",
+                "--mobile-angle": -arcAngle(slot * mobileArc.step, mobileArc) + "rad",
+                "--desktop-top": 50 - band.height * desktopArc.farScale * 100 + "%",
+                "--mobile-top": 50 - band.height * mobileArc.farScale * 100 + "%",
+              } as CSSProperties}
+            >
+              <Image src={photo} alt="" fill unoptimized loading="eager" crossOrigin="anonymous" className="ftc-welcome-photo-image" />
+            </div>
+          )
+        }),
+      )}
+    </div>
+  )
+}
 
 export function WelcomeScreen() {
   const [phase, setPhase] = useState<"shown" | "leaving" | "gone">("shown")
+  const [animateScene, setAnimateScene] = useState(false)
+  const [showFlow, setShowFlow] = useState(false)
+  const [sceneReady, setSceneReady] = useState(false)
+  const motion = useRef<OrbitMotion>({ target: 0, turn: 0 })
+  const pointer = useRef<{ id: number; x: number } | null>(null)
+  function startPointer(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || skipButton.current?.contains(event.target as Node)) return
+    pointer.current = { id: event.pointerId, x: event.clientX }
+    if (event.pointerType !== "mouse") event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  function movePointer(event: PointerEvent<HTMLDivElement>) {
+    if (!animateScene || !event.isPrimary) return
+    const last = pointer.current
+    if (!last || last.id !== event.pointerId) {
+      if (event.pointerType === "mouse") startPointer(event)
+      return
+    }
+    const dx = event.clientX - last.x
+    if (!dx) return
+    last.x = event.clientX
+    const state = motion.current
+    const sensitivity = event.pointerType === "mouse" ? welcomeControl.mouse : welcomeControl.swipe
+    // Cancel residual travel immediately on direction reversal.
+    if ((state.target - state.turn) * dx < 0) state.target = state.turn
+    state.target += dx / event.currentTarget.clientWidth * sensitivity
+  }
+  function endPointer() {
+    pointer.current = null
+  }
+  const skipButton = useRef<HTMLButtonElement>(null)
   const pathname = usePathname() ?? ""
   const skip = NO_WELCOME.some((p) => pathname.startsWith(p))
-
-  const dismiss = useCallback(() => {
-    setPhase((p) => (p === "shown" ? "leaving" : p))
-  }, [])
+  function dismiss() {
+    if (phase !== "shown") return
+    try { sessionStorage.setItem(WELCOME_STORAGE_KEY, "1") } catch {}
+    setPhase("leaving")
+  }
+  const onSceneReady = useCallback(() => setSceneReady(true), [])
+  const onSceneError = useCallback(() => { setSceneReady(false); setAnimateScene(false) }, [])
 
   useEffect(() => {
-    if (!welcome.enabled || skip) return
-    if (document.documentElement.dataset.welcomeSeen) {
+    if (!welcome.enabled || skip || phase === "gone") return
+    if (welcome.showOnce === "session" && document.documentElement.dataset.welcomeSeen) {
       setPhase("gone")
       return
     }
-    try {
-      sessionStorage.setItem(WELCOME_STORAGE_KEY, "1")
-    } catch {}
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    // Short on purpose: the page underneath is already usable, and Dung's 2D drawing covers
-    // the time his 3D model takes to load.
-    const timer = window.setTimeout(dismiss, reduce ? 600 : welcome.durationMs)
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && dismiss()
+    const page = document.getElementById("ftc-page")
+    if (page) page.inert = true
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    skipButton.current?.focus({ preventScroll: true })
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let frame = 0
+    const updateMotion = () => {
+      cancelAnimationFrame(frame)
+      if (media.matches) {
+        setShowFlow(false)
+        setAnimateScene(false)
+        setSceneReady(false)
+        return
+      }
+      // Leave the first paint to the HTML controls and the decoded preview.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => setAnimateScene("WebGL2RenderingContext" in window))
+      })
+    }
+    // A browser may expose the constructor even if the GPU rejects the context.
+    const gallery = skipButton.current?.parentElement?.querySelector(".ftc-welcome-canvas")
+    gallery?.addEventListener("webglcontextcreationerror", onSceneError, true)
+    updateMotion()
+    media.addEventListener("change", updateMotion)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Tab") { event.preventDefault(); skipButton.current?.focus() }
+    }
     window.addEventListener("keydown", onKey)
     return () => {
-      window.clearTimeout(timer)
+      gallery?.removeEventListener("webglcontextcreationerror", onSceneError, true)
+      if (page) page.inert = false
+      cancelAnimationFrame(frame)
+      media.removeEventListener("change", updateMotion)
       window.removeEventListener("keydown", onKey)
+      if (document.activeElement === skipButton.current) previousFocus?.focus({ preventScroll: true })
     }
-  }, [dismiss, skip])
+  }, [skip, phase === "gone", onSceneError])
+
+  // Keep the second WebGL context out of the initial scene compilation.
+  // A slow chunk or a device without WebGL can still show ColorFlow on its own.
+  useEffect(() => {
+    if (phase !== "shown" || skip || showFlow || !welcome.enabled || document.documentElement.dataset.welcomeSeen) return
+    const media = matchMedia("(prefers-reduced-motion: reduce)")
+    if (media.matches) return
+    const timer = window.setTimeout(() => {
+      if (!media.matches) setShowFlow(true)
+    }, sceneReady ? 250 : 2500)
+    return () => window.clearTimeout(timer)
+  }, [phase, sceneReady, skip, showFlow, animateScene])
 
   useEffect(() => {
     if (phase !== "leaving") return
-    const t = window.setTimeout(() => setPhase("gone"), 200)
-    return () => window.clearTimeout(t)
+    const timer = window.setTimeout(() => setPhase("gone"), welcome.exitDurationMs)
+    return () => window.clearTimeout(timer)
   }, [phase])
 
   if (!welcome.enabled || skip || phase === "gone") return null
 
   return (
-    <div
-      className="ftc-site ftc-dark ftc-welcome ftc-grid fixed inset-0 z-[100] flex cursor-pointer flex-col items-center justify-center bg-ftc-navy text-ftc-ink"
-      data-phase={phase}
-      role="dialog"
-      aria-label={welcome.title}
-      onClick={dismiss}
-    >
-      <div className="ftc-welcome-logo">
-        <Image src="/ftc-logo.png" alt="" width={88} height={88} priority className="rounded-full bg-white ring-2 ring-ftc-accent/50 ring-offset-4 ring-offset-ftc-navy" />
+    <div className="ftc-site ftc-dark ftc-welcome" onPointerEnter={startPointer} onPointerDown={startPointer} onPointerMove={movePointer} onPointerLeave={endPointer} onPointerCancel={endPointer} onPointerUp={endPointer} data-phase={phase} data-scene-ready={sceneReady} role="dialog" aria-modal="true" aria-labelledby="ftc-welcome-title" aria-describedby="ftc-welcome-subtitle" style={{ "--welcome-exit": `${welcome.exitDurationMs}ms` } as CSSProperties}>
+      <div className="ftc-welcome-mesh" aria-hidden="true" />
+      {showFlow && (
+        <iframe
+          className="ftc-welcome-flow"
+          onLoad={(event) => { event.currentTarget.style.opacity = "1" }}
+          src="https://colorflow-embed.b-cdn.net/embed.html#e=ZWreaa1c"
+          title="ColorFlow"
+          aria-hidden="true"
+          tabIndex={-1}
+          referrerPolicy="no-referrer"
+          sandbox="allow-scripts allow-same-origin"
+        />
+      )}
+      <div className="ftc-welcome-gallery" aria-hidden="true">
+        {!sceneReady && <div className="ftc-welcome-fallback"><StaticPhotos motion={motion.current} moving={animateScene && phase === "shown"} /></div>}
+        <div className="ftc-welcome-canvas">
+          {animateScene && <SceneLoadBoundary><WelcomeOrbitScene paused={phase !== "shown"} motion={motion.current} onReady={onSceneReady} onError={onSceneError} /></SceneLoadBoundary>}
+        </div>
       </div>
-      <p className="ftc-welcome-sub mt-6 font-mono text-sm text-ftc-primary" aria-hidden>
-        &gt; ftc.init()
-      </p>
-      <h1 className="ftc-welcome-title mt-2 text-center font-mono text-4xl font-bold text-ftc-ink sm:text-6xl">
-        <span className="text-ftc-accent" aria-hidden>
-          &gt;{" "}
-        </span>
-        {welcome.title.split(" ").map((word, i) => (
-          <span key={i} className="ftc-welcome-word" style={{ animationDelay: `${100 + i * 70}ms` }}>
-            {word}
-            {" "}
-          </span>
-        ))}
-        <span className="ftc-cursor text-ftc-accent" aria-hidden>
-          _
-        </span>
-      </h1>
-      <p className="ftc-welcome-sub mt-3 text-center text-base text-ftc-muted">{welcome.subtitle}</p>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation()
-          dismiss()
-        }}
-        className="absolute bottom-8 min-h-11 rounded-ftc-sm border border-ftc-border px-5 font-mono text-sm font-bold text-ftc-muted hover:text-ftc-ink"
-      >
-        Bỏ qua
+      <div className="ftc-welcome-center">
+        <Image src="/ftc-logo.png" alt="" width={88} height={88} priority decoding="sync" className="ftc-welcome-logo" />
+        <p className="ftc-welcome-eyebrow">FINANCIAL TECHNOLOGY CLUB</p>
+        <h1 id="ftc-welcome-title" className="ftc-welcome-title">{welcome.title}</h1>
+        <p id="ftc-welcome-subtitle" className="ftc-welcome-subtitle">{welcome.subtitle}</p>
+      </div>
+      <button ref={skipButton} type="button" onClick={dismiss} className="ftc-welcome-skip">
+        Bỏ qua <span aria-hidden="true">↗</span>
       </button>
     </div>
   )

@@ -18,8 +18,24 @@ function canUse3D() {
 export function DungStage() {
   const [on, setOn] = useState(false)
   useEffect(() => {
-    if (canUse3D()) setOn(true)
-    else window.dispatchEvent(new Event("dung:skip"))
+    function start() {
+      if (canUse3D()) setOn(true)
+      else window.dispatchEvent(new Event("dung:skip"))
+    }
+
+    // The fullscreen welcome owns the GPU until the overlay is removed.
+    const intro = document.querySelector(".ftc-welcome")
+    if (!intro || document.documentElement.dataset.welcomeSeen) {
+      start()
+      return
+    }
+    const observer = new MutationObserver(() => {
+      if (intro.isConnected) return
+      observer.disconnect()
+      start()
+    })
+    observer.observe(document.body, { childList: true })
+    return () => observer.disconnect()
   }, [])
   if (!on) return null
   return (

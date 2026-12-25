@@ -37,7 +37,7 @@ export default function RootLayout({
       </head>
       <body className={`${body.className} ${body.variable} ${code.variable}`}>
         <WelcomeScreen />
-        {children}
+        <div id="ftc-page" style={{ display: "contents" }}>{children}</div>
         <Analytics />
       </body>
     </html>
