@@ -4,7 +4,7 @@ import dynamic from "next/dynamic"
 import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { Component, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
-import { WELCOME_STORAGE_KEY, advanceMotion, type OrbitMotion, welcomeControl, welcome, photoIndex, arcLayout, arcAngle, type ArcLayout, welcomeBands, welcomePhotos } from "@/lib/welcome"
+import { WELCOME_STORAGE_KEY, advanceMotion, type OrbitMotion, welcomeControl, welcome, photoIndex, arcLayout, arcAngle, type ArcLayout, welcomeBands, welcomeFrames } from "@/lib/welcome"
 
 const WelcomeOrbitScene = dynamic(() => import("./welcome-orbit-scene"), { ssr: false, loading: () => null })
 
@@ -60,7 +60,7 @@ function StaticPhotos({ moving, motion }: { moving: boolean; motion: OrbitMotion
       previous = now
       for (const { card, index, band } of cards) {
         if (index >= layout.count) continue
-        const angle = arcAngle((index + band.phase) * layout.step + motion.turn, layout)
+        const angle = arcAngle((index + band.phase) * layout.step + band.direction * motion.turn, layout)
         card.style.setProperty("--angle", -angle + "rad")
       }
       frame = requestAnimationFrame(advance)
@@ -74,22 +74,24 @@ function StaticPhotos({ moving, motion }: { moving: boolean; motion: OrbitMotion
       {welcomeBands.map((band, layer) =>
         Array.from({ length: desktopArc.count }, (_, index) => {
           const slot = index + band.phase
-          const photo = welcomePhotos[photoIndex(index, layer)]
+          const frame = welcomeFrames[photoIndex(index)]
           return (
             <div
               key={layer + "-" + index}
               className="ftc-welcome-photo"
               data-layer={layer}
               data-index={index}
-              data-desktop-only={index >= mobileArc.count}
               style={{
+                "--wide-ratio": frame.wide,
+                "--narrow-ratio": frame.narrow,
+                "--focus-y": frame.focus * 100 + "%",
                 "--desktop-angle": -arcAngle(slot * desktopArc.step, desktopArc) + "rad",
                 "--mobile-angle": -arcAngle(slot * mobileArc.step, mobileArc) + "rad",
                 "--desktop-top": 50 - band.height * desktopArc.farScale * 100 + "%",
                 "--mobile-top": 50 - band.height * mobileArc.farScale * 100 + "%",
               } as CSSProperties}
             >
-              <Image src={photo} alt="" fill unoptimized loading="eager" crossOrigin="anonymous" className="ftc-welcome-photo-image" />
+              <Image src={frame.src} alt="" fill unoptimized loading="eager" crossOrigin="anonymous" className="ftc-welcome-photo-image" />
             </div>
           )
         }),
@@ -101,7 +103,6 @@ function StaticPhotos({ moving, motion }: { moving: boolean; motion: OrbitMotion
 export function WelcomeScreen() {
   const [phase, setPhase] = useState<"shown" | "leaving" | "gone">("shown")
   const [animateScene, setAnimateScene] = useState(false)
-  const [showFlow, setShowFlow] = useState(false)
   const [sceneReady, setSceneReady] = useState(false)
   const motion = useRef<OrbitMotion>({ target: 0, turn: 0 })
   const pointer = useRef<{ id: number; x: number } | null>(null)
@@ -155,7 +156,6 @@ export function WelcomeScreen() {
     const updateMotion = () => {
       cancelAnimationFrame(frame)
       if (media.matches) {
-        setShowFlow(false)
         setAnimateScene(false)
         setSceneReady(false)
         return
@@ -184,18 +184,6 @@ export function WelcomeScreen() {
     }
   }, [skip, phase === "gone", onSceneError])
 
-  // Keep the second WebGL context out of the initial scene compilation.
-  // A slow chunk or a device without WebGL can still show ColorFlow on its own.
-  useEffect(() => {
-    if (phase !== "shown" || skip || showFlow || !welcome.enabled || document.documentElement.dataset.welcomeSeen) return
-    const media = matchMedia("(prefers-reduced-motion: reduce)")
-    if (media.matches) return
-    const timer = window.setTimeout(() => {
-      if (!media.matches) setShowFlow(true)
-    }, sceneReady ? 250 : 2500)
-    return () => window.clearTimeout(timer)
-  }, [phase, sceneReady, skip, showFlow, animateScene])
-
   useEffect(() => {
     if (phase !== "leaving") return
     const timer = window.setTimeout(() => setPhase("gone"), welcome.exitDurationMs)
@@ -206,19 +194,6 @@ export function WelcomeScreen() {
 
   return (
     <div className="ftc-site ftc-dark ftc-welcome" onPointerEnter={startPointer} onPointerDown={startPointer} onPointerMove={movePointer} onPointerLeave={endPointer} onPointerCancel={endPointer} onPointerUp={endPointer} data-phase={phase} data-scene-ready={sceneReady} role="dialog" aria-modal="true" aria-labelledby="ftc-welcome-title" aria-describedby="ftc-welcome-subtitle" style={{ "--welcome-exit": `${welcome.exitDurationMs}ms` } as CSSProperties}>
-      <div className="ftc-welcome-mesh" aria-hidden="true" />
-      {showFlow && (
-        <iframe
-          className="ftc-welcome-flow"
-          onLoad={(event) => { event.currentTarget.style.opacity = "1" }}
-          src="https://colorflow-embed.b-cdn.net/embed.html#e=ZWreaa1c"
-          title="ColorFlow"
-          aria-hidden="true"
-          tabIndex={-1}
-          referrerPolicy="no-referrer"
-          sandbox="allow-scripts allow-same-origin"
-        />
-      )}
       <div className="ftc-welcome-gallery" aria-hidden="true">
         {!sceneReady && <div className="ftc-welcome-fallback"><StaticPhotos motion={motion.current} moving={animateScene && phase === "shown"} /></div>}
         <div className="ftc-welcome-canvas">

@@ -11,7 +11,7 @@ export const welcome = {
 export const WELCOME_STORAGE_KEY = "ftc-welcome-seen"
 
 // Camera looks down -Z into the inside of a vertical half-cylinder.
-export const welcomeCamera = { radius: 1, distance: 0.86, mobileDistance: 1.85, segments: 16 }
+export const welcomeCamera = { radius: 1, distance: 1.32, mobileDistance: 2.45, segments: 32 }
 export const welcomeControl = { mouse: 0.94, swipe: 1.22, damping: 11, speed: 0.074 }
 export type OrbitMotion = { target: number; turn: number }
 
@@ -25,19 +25,19 @@ export function advanceMotion(motion: OrbitMotion, delta: number) {
 
 // Height is a fraction of the visible height at the back of the cylinder.
 export const welcomeBands = [
-  { height: 0.335, phase: 0.21 },
-  { height: 0, phase: 0.59 },
-  { height: -0.335, phase: 0.84 },
+  { height: 0.277, phase: -3, direction: 1 },
+  { height: 0, phase: -3, direction: -1 },
+  { height: -0.277, phase: -3, direction: 1 },
 ] as const
 
 export function arcLayout(mobile: boolean) {
   const { radius } = welcomeCamera
   const distance = mobile ? welcomeCamera.mobileDistance : welcomeCamera.distance
-  const step = mobile ? 0.86 : 0.51
+  const step = mobile ? 0.63 : 0.62
   const span = step * 0.91
   // Add a full card outside each end so recycling happens behind the viewport edge.
-  const count = Math.ceil(Math.PI / step) + 2
-  const cardHeight = mobile ? 0.16 : 0.235
+  const count = welcomePhotos.length + 2
+  const cardHeight = mobile ? 0.124 : 0.208
   const farScale = (distance + radius) / distance
   return { radius, distance, step, span, count, period: step * count, cardHeight, farScale }
 }
@@ -49,15 +49,18 @@ export function arcAngle(offset: number, layout: ArcLayout) {
   return offset - period * Math.floor(offset / period + 0.5)
 }
 
-export function photoIndex(index: number, layer: number) {
-  return (index + layer * 2 + Math.floor(index / welcomePhotos.length)) % welcomePhotos.length
-}
-
-// Local FTC activity photos.
-export const welcomePhotos = [
-  "/welcome/large-group-fintech-community-meeting.webp",
-  "/welcome/fintech-hackathon-trophy-award-ceremony.webp",
-  "/welcome/international-fintech-conference-speakers-stage.webp",
-  "/welcome/ai-finance-competition-award-ceremony.webp",
-  "/welcome/partnership-certificate-fintech-vietnam.webp",
+// Opening order: 2, 3, 1, 4, 5. The banner and poster retain their original ratios.
+// Focus is measured from the top, matching CSS object-position.
+export const welcomeFrames = [
+  { src: "/welcome/attacker-2026.webp", wide: 850 / 323, narrow: 850 / 323, focus: 0.5 },
+  { src: "/welcome/yuanta-gen-z.webp", wide: 1.36, narrow: 0.85, focus: 0.65 },
+  { src: "/welcome/ftc-members.webp", wide: 1.45, narrow: 0.92, focus: 0.53 },
+  { src: "/welcome/digital-finance.webp", wide: 1.38, narrow: 0.85, focus: 0.5 },
+  { src: "/welcome/ftc-achievement.webp", wide: 1, narrow: 1, focus: 0.5 },
 ] as const
+
+export const welcomePhotos = welcomeFrames.map(frame => frame.src)
+
+export function photoIndex(index: number) {
+  return (index - 1 + welcomePhotos.length) % welcomePhotos.length
+}

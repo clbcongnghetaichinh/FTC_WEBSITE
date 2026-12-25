@@ -462,14 +462,13 @@ html[data-welcome-seen] .ftc-welcome {
   overflow: hidden;
   touch-action: pan-y pinch-zoom;
   user-select: none;
-  background: var(--welcome-ice);
+  background: linear-gradient(to right, #CEE4F2, #40CFF6, #1C3CA0);
   color: var(--welcome-navy);
   transition: opacity var(--welcome-exit, 200ms) ease-out;
 }
 .ftc-welcome[data-phase="leaving"] {
   opacity: 0;
 }
-.ftc-welcome-mesh,
 .ftc-welcome-gallery,
 .ftc-welcome-fallback,
 .ftc-welcome-canvas,
@@ -477,25 +476,6 @@ html[data-welcome-seen] .ftc-welcome {
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-.ftc-welcome-mesh {
-  background:
-    radial-gradient(ellipse 55% 36% at 22% 35%, var(--welcome-ice), transparent 90%),
-    radial-gradient(ellipse 35% 68% at 55% 48%, var(--welcome-ice) 8%, transparent 94%),
-    radial-gradient(ellipse 58% 70% at 86% 90%, var(--welcome-cyan), transparent),
-    radial-gradient(ellipse 53% 67% at 18% 109%, var(--welcome-electric), transparent),
-    linear-gradient(155deg, #59bcff, #66c4ff 45%, #bafaff);
-}
-.ftc-welcome-flow {
-  opacity: 0;
-  transition: opacity 350ms ease-out;
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  pointer-events: none;
-  background: transparent;
 }
 html:has(.ftc-welcome):not([data-welcome-seen]) { overflow: hidden; }
 .ftc-welcome-gallery {
@@ -515,12 +495,13 @@ html:has(.ftc-welcome):not([data-welcome-seen]) { overflow: hidden; }
   left: 50%;
   top: var(--desktop-top);
   width: var(--desktop-width);
-  height: var(--desktop-height);
+  height: min(var(--desktop-height), calc(var(--desktop-width) / var(--wide-ratio)));
   transform: translate(-50%, -50%) rotateY(var(--angle, var(--desktop-angle))) translateZ(-50vw);
   border-radius: 9px;
   background: var(--welcome-ice) center / cover no-repeat;
   box-shadow: inset 0 0 0 1px var(--welcome-ice);
 }
+.ftc-welcome-photo-image { object-fit: cover; object-position: center var(--focus-y); border-radius: inherit; }
 .ftc-welcome-center {
   position: relative;
   z-index: 1;
@@ -542,7 +523,7 @@ html:has(.ftc-welcome):not([data-welcome-seen]) { overflow: hidden; }
 }
 .ftc-welcome-eyebrow {
   margin-top: 1.8vh;
-  color: var(--welcome-blue);
+  color: var(--welcome-navy);
   font-family: var(--font-code), monospace;
   font-size: 10px;
   letter-spacing: 0.23em;
@@ -582,11 +563,10 @@ html:has(.ftc-welcome):not([data-welcome-seen]) { overflow: hidden; }
 
 @media (max-width: 639px), (orientation: portrait) {
   .ftc-welcome-still { perspective: var(--mobile-eye); }
-  .ftc-welcome-photo[data-desktop-only="true"] { display: none; }
   .ftc-welcome-photo {
     top: var(--mobile-top);
     width: var(--mobile-width);
-    height: var(--mobile-height);
+    height: min(var(--mobile-height), calc(var(--mobile-width) / var(--narrow-ratio)));
     transform: translate(-50%, -50%) rotateY(var(--angle, var(--mobile-angle))) translateZ(-50vw);
     border-radius: 7px;
   }
@@ -605,7 +585,6 @@ html:has(.ftc-welcome):not([data-welcome-seen]) { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ftc-welcome,
-  .ftc-welcome-mesh,
   .ftc-welcome-fallback,
   .ftc-welcome-canvas {
     animation: none;
