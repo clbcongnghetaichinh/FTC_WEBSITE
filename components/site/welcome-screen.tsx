@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic"
 import Image from "next/image"
 import { usePathname } from "next/navigation"
-import { Component, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { Component, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import { WELCOME_STORAGE_KEY, advanceMotion, type OrbitMotion, welcomeControl, welcome, photoIndex, arcLayout, arcAngle, type ArcLayout, welcomeBands, welcomeFrames } from "@/lib/welcome"
 
 const WelcomeOrbitScene = dynamic(() => import("./welcome-orbit-scene"), { ssr: false, loading: () => null })
@@ -97,6 +97,56 @@ function StaticPhotos({ moving, motion }: { moving: boolean; motion: OrbitMotion
         }),
       )}
     </div>
+  )
+}
+
+// Use one continuous baseline per line so kerning and Vietnamese accents stay intact.
+function CurvedLine({ children, width, bend }: { children: string; width: number; bend: number }) {
+  const id = useId()
+  const height = 140 + Math.abs(bend)
+  const baseline = 100 + Math.max(0, -bend)
+  return (
+    <svg width={width / 100 + "em"} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
+      <defs>
+        <path id={id} d={`M0 ${baseline} Q${width / 2} ${baseline + bend * 2} ${width} ${baseline}`} />
+      </defs>
+      <text fontSize="100" fill="currentColor" textAnchor="middle">
+        <textPath href={`#${id}`} startOffset="50%">{children}</textPath>
+      </text>
+    </svg>
+  )
+}
+
+// Project the letters onto the inside of a cylinder, sharing one vanishing point.
+function RecessedTitle({ title }: { title: string }) {
+  const line = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const row = line.current
+    if (!row) return
+    const observer = new ResizeObserver(() => {
+      const em = parseFloat(getComputedStyle(row).fontSize)
+      const radius = 3.6
+      const middle = row.offsetWidth / 2
+      // Read untransformed glyph widths first: W and l occupy different arc lengths.
+      const glyphs = Array.from(row.querySelectorAll("span"), (glyph) => {
+        const x = (glyph.offsetLeft + glyph.offsetWidth / 2 - middle) / em
+        return { glyph, x }
+      })
+      for (const { glyph, x } of glyphs) {
+        const angle = x / radius
+        const shift = radius * Math.sin(angle) - x
+        const depth = radius * (1 - Math.cos(angle)) - 1.95
+        glyph.style.transform = `translate3d(${shift}em, 0, ${depth}em) rotateY(${-angle}rad)`
+      }
+    })
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [title])
+
+  return (
+    <span ref={line} className="ftc-title-depth" aria-hidden="true">
+      {Array.from(title, (letter, i) => <span key={i}>{letter}</span>)}
+    </span>
   )
 }
 
@@ -202,9 +252,18 @@ export function WelcomeScreen() {
       </div>
       <div className="ftc-welcome-center">
         <Image src="/ftc-logo.png" alt="" width={88} height={88} priority decoding="sync" className="ftc-welcome-logo" />
-        <p className="ftc-welcome-eyebrow">FINANCIAL TECHNOLOGY CLUB</p>
-        <h1 id="ftc-welcome-title" className="ftc-welcome-title">{welcome.title}</h1>
-        <p id="ftc-welcome-subtitle" className="ftc-welcome-subtitle">{welcome.subtitle}</p>
+        <p className="ftc-welcome-eyebrow">
+          <span className="sr-only">FINANCIAL TECHNOLOGY CLUB</span>
+          <CurvedLine width={2780} bend={95}>FINANCIAL TECHNOLOGY CLUB</CurvedLine>
+        </p>
+        <h1 id="ftc-welcome-title" className="ftc-welcome-title">
+          <span className="sr-only">{welcome.title}</span>
+          <RecessedTitle title={welcome.title} />
+        </h1>
+        <p id="ftc-welcome-subtitle" className="ftc-welcome-subtitle">
+          <span className="sr-only">{welcome.subtitle}</span>
+          <CurvedLine width={2040} bend={-68}>{welcome.subtitle}</CurvedLine>
+        </p>
       </div>
       <button ref={skipButton} type="button" onClick={dismiss} className="ftc-welcome-skip">
         Bỏ qua <span aria-hidden="true">↗</span>
